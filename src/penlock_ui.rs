@@ -313,7 +313,8 @@ impl Penlock {
                 log::error!("reader: {e}");
                 self.with_state(|s| {
                     s.set_scan_status("Reader unavailable".into());
-                    s.set_scan_error("The reader couldn't start on this device.".into());
+                    // DEBUG, revert after: show tract's full error on screen.
+                    s.set_scan_error(e.as_str().into());
                     s.set_scan_failed(true);
                 });
             }

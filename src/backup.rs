@@ -245,6 +245,32 @@ mod tests {
         }
     }
 
+    /// Times one strip through the cell model, and writes the test phrase's shares for device tests:
+    /// SHARE_PNG_DIR=~/penlock-test cargo test --release --bin my-app times_a_strip -- --nocapture
+    #[test]
+    fn times_a_strip() {
+        let PhraseCheck::Valid(words) =
+            check_phrase("legal winner thank year wave sausage worth useful legal winner thank yellow")
+        else {
+            panic!()
+        };
+        let shares = split(&words).unwrap();
+        let t = std::time::Instant::now();
+        let scanner = crate::scan::share_scanner().unwrap();
+        let load = t.elapsed();
+        let png = share_png(&shares[0]).unwrap();
+        let t = std::time::Instant::now();
+        let result = scanner.scan(&png, penlock_scan::ScanOptions::default()).unwrap();
+        let strip = &result.shares[0];
+        let read = strip.cells.len() * penlock::word::WORD_LEN - strip.unread.len();
+        println!("cell model: load {load:?}, one strip {:?} ({read} cells read)", t.elapsed());
+        if let Ok(dir) = std::env::var("SHARE_PNG_DIR") {
+            for s in &shares {
+                std::fs::write(format!("{dir}/share-{}.png", s.index().number()), share_png(s).unwrap()).unwrap();
+            }
+        }
+    }
+
     #[test]
     fn exports_are_named_by_share_date_and_time() {
         assert_eq!(export_path(1, 0), "penlock/penlock-share-1_1970-01-01_00-00-00.png");

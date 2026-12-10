@@ -61,10 +61,14 @@ impl Reader {
             .name("penlock-reader".into())
             .stack_size(READER_STACK)
             .spawn(move || {
+                let before = if source == Source::Phrase { bench() } else { String::new() };
                 // KeyOS schedules by strict priority on one core: at the UI's priority, minutes of model
                 // work would freeze the screen, the camera preview and the back button.
                 if let Err(e) = xous::set_thread_priority(xous::ThreadPriority::AppBackground0) {
                     log::warn!("reader priority: {e:?}");
+                }
+                if source == Source::Phrase {
+                    log::info!("bench: default priority: {before} | background priority: {}", bench());
                 }
                 match source {
                     Source::Shares => read_shares(frame_rx, event_tx),
@@ -85,6 +89,41 @@ impl Reader {
     }
 }
 
+/// Free memory in MB, for the device log. ponytail: diagnostic only; drop once the device timings are known.
+fn free_mb() -> usize {
+    #[cfg(keyos)]
+    return xous::get_system_stat(xous::SystemStat::FreeMemory).unwrap_or(0) >> 20;
+    #[cfg(not(keyos))]
+    0
+}
+
+/// Raw speed of this thread: a register-only loop (CPU clock and share of the CPU), a sum over 16 KB (L1
+/// cache) and over 4 MB (RAM). ponytail: diagnostic for the Prime's slow reads; drop once explained.
+fn bench() -> String {
+    use std::hint::black_box;
+    use std::time::Instant;
+    let t = Instant::now();
+    let mut x = 1u32;
+    for i in 0..10_000_000u32 {
+        x = black_box(x.wrapping_mul(1_664_525).wrapping_add(i));
+    }
+    let spin = t.elapsed().as_nanos() as f64 / 10e6;
+    let sum = |buf: &[u32], passes: usize| {
+        let t = Instant::now();
+        let mut s = 0u32;
+        for _ in 0..passes {
+            for v in buf {
+                s = black_box(s.wrapping_add(*v));
+            }
+        }
+        black_box(s);
+        (buf.len() * 4 * passes) as f64 / t.elapsed().as_secs_f64() / 1e6
+    };
+    let small = vec![1u32; 4096];
+    let big = vec![1u32; 1 << 20];
+    format!("spin {spin:.1} ns/iter, L1 {:.0} MB/s, RAM {:.0} MB/s", sum(&small, 256), sum(&big, 4))
+}
+
 /// The share strip reader, with Penlock's own cell model (models/README.md): 3.1 M multiply-adds a cell,
 /// against 203 M for bitcoin-vision's cell-reference.onnx, in the same ONNX contract.
 pub fn share_scanner() -> Result<Scanner, penlock_scan::ScanError> {
@@ -92,6 +131,8 @@ pub fn share_scanner() -> Result<Scanner, penlock_scan::ScanError> {
 }
 
 fn read_shares(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
+    let started = std::time::Instant::now();
+    log::info!("share reader: loading, {} MB free", free_mb());
     let scanner = match share_scanner() {
         Ok(s) => s,
         Err(e) => {
@@ -99,12 +140,20 @@ fn read_shares(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
             return;
         }
     };
+    log::info!("share reader: ready in {:.1} s, {} MB free", started.elapsed().as_secs_f32(), free_mb());
     let _ = events.send(Event::Ready);
     for job in jobs {
+        let started = std::time::Instant::now();
         let (read, tapped) = match job {
             Job::Frame(frame) => (scanner.scan_rgb(&frame, ScanOptions::default()), None),
             Job::Upload(photo, tapped) => (scanner.scan(&photo, ScanOptions::default()), tapped),
         };
+        log::info!(
+            "share reader: read in {:.1} s ({}), {} MB free",
+            started.elapsed().as_secs_f32(),
+            if read.is_ok() { "ok" } else { "no strip" },
+            free_mb()
+        );
         let event = match read {
             Ok(result) => result
                 .shares
@@ -218,6 +267,9 @@ mod tests {
             if dark { Rgb([0, 0, 0]) } else { Rgb([255, 255, 255]) }
         })
     }
+
+    #[test]
+    fn bench_runs() { println!("host bench: {}", bench()); }
 
     #[test]
     fn reads_qr_codes_at_camera_size() {
