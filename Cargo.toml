@@ -45,6 +45,8 @@ serde_json = "1"
 base64 = "0.22"
 flate2 = "1"
 sha2 = "0.10"
+# tools/cellgen's bridge (src/cellgen.rs) needs the cell-cutting and model stages; tests only.
+penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models", "print", "research"] }
 
 [build-dependencies]
 slint-keyos-platform-build = { path = ".foundation-sdk/current/lib/keyos/slint-keyos-platform/build" }

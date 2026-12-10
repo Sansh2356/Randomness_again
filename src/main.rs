@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 mod backup;
+#[cfg(test)]
+mod cellgen;
 mod haller;
 mod musig;
 mod penlock_ui;

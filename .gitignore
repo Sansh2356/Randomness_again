@@ -4,3 +4,5 @@ ui/ui
 manifest.toml
 tools/musig-cosigner/target/
 .DS_Store
+tools/cellgen/data/
+tools/cellgen/.venv/
