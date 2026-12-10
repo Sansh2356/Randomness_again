@@ -275,6 +275,7 @@ impl Penlock {
                         reader.offer(rgb);
                     } else if this.photo_wanted.get() && reader.offer(rgb) {
                         this.photo_wanted.set(false);
+                        this.pause_camera();
                     }
                 }
             }
@@ -318,6 +319,7 @@ impl Penlock {
             }
             Event::Nothing if self.source.get() != Source::Qr => {
                 self.frozen.set(false);
+                self.resume_camera();
                 let missing = if self.source.get() == Source::Phrase { "words" } else { "strip" };
                 self.with_state(|s| {
                     s.set_photo_reading(false);
@@ -356,6 +358,19 @@ impl Penlock {
         }
     }
 
+    /// Stop the camera while a photo is read. Streaming, it kept the camera server, the GUI server and this
+    /// app's UI thread busy at a higher priority than the reader: on the device a phrase took 44 s, and every
+    /// stage of it, Rust and C alike, ran ~250x slower than on a PC.
+    fn pause_camera(&self) { let _ = self.cx.gui.hide_camera(); }
+
+    /// Back to the live preview once the photo has been read. The frame subscription stays open meanwhile.
+    fn resume_camera(&self) {
+        let y = self.ui().global::<PenlockState>().get_viewfinder_y();
+        if let Err(e) = self.cx.gui.show_camera(y as u16) {
+            log::warn!("show_camera: {e:?}");
+        }
+    }
+
     fn take_photo(&self) {
         self.photo_wanted.set(true);
         self.frozen.set(true);
@@ -372,17 +387,23 @@ impl Penlock {
     fn upload_photo(&self, share: Option<ShareIndex>) {
         let options = SelectFileOptions::default()
             .with_allowed_extensions(AllowedExtensions::specific(["jpg", "jpeg", "png", "webp"]));
+        // The picker blocks this thread: a streaming camera would fill the frame queue meanwhile.
+        self.pause_camera();
         let picked = select_file::<gui_permissions::GuiPermissions>(options);
         let file = match picked {
             Ok(Some(result)) => result.files.into_iter().next(),
             Ok(None) => None,
             Err(e) => {
                 log::warn!("file picker: {e:?}");
+                self.resume_camera();
                 self.upload_failed("The file picker couldn't open.");
                 return;
             }
         };
-        let Some((path, location)) = file else { return };
+        let Some((path, location)) = file else {
+            self.resume_camera();
+            return;
+        };
         let location = match location {
             PickerLocation::Internal => Location::User,
             PickerLocation::Airlock => Location::Airlock,
@@ -391,6 +412,7 @@ impl Penlock {
         let photo = match self.read_photo(&path, location) {
             Ok(photo) => photo,
             Err(e) => {
+                self.resume_camera();
                 self.upload_failed(e);
                 return;
             }
@@ -404,7 +426,9 @@ impl Penlock {
             s.set_scan_failed(false);
             s.set_scan_status("Reading your photo…".into());
         });
+        // Accepted, the camera stays paused until the photo is read.
         if !self.reader(self.source.get()).offer_upload(photo, share) {
+            self.resume_camera();
             self.frozen.set(false);
             self.with_state(|s| s.set_photo_reading(false));
             self.upload_failed("Still reading the last photo. Try again in a moment.");
@@ -433,6 +457,7 @@ impl Penlock {
     fn retake_photo(&self) {
         self.draft.borrow_mut().clear();
         self.frozen.set(false);
+        self.resume_camera();
         self.with_state(|s| {
             s.set_draft_ready(false);
             s.set_draft_complete(false);
@@ -526,6 +551,8 @@ impl Penlock {
         self.last_hit.set(Some(Instant::now()));
         let have: Vec<bool> = (1..=3).map(|i| self.scanned.borrow().contains_key(&i)).collect();
         self.frozen.set(false);
+        // For the next strip; a completed restore below hides it again.
+        self.resume_camera();
         self.with_state(|s| {
             s.set_photo_reading(false);
             s.set_have(ModelRc::new(VecModel::from(have)));
