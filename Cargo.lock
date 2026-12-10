@@ -557,7 +557,7 @@ dependencies = [
 [[package]]
 name = "bitcoin-vision-core"
 version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=29dcf378623ac9a047d6e30790f20789903ae669#29dcf378623ac9a047d6e30790f20789903ae669"
+source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
 dependencies = [
  "image",
  "imageproc",
@@ -567,20 +567,20 @@ dependencies = [
 [[package]]
 name = "bitcoin-vision-forms"
 version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=29dcf378623ac9a047d6e30790f20789903ae669#29dcf378623ac9a047d6e30790f20789903ae669"
+source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
 dependencies = [
  "bitcoin-vision-core",
  "image",
  "imageproc",
+ "miniz_oxide",
  "pdf-writer",
  "resvg 0.45.1",
- "svg2pdf",
 ]
 
 [[package]]
 name = "bitcoin-vision-words"
 version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=29dcf378623ac9a047d6e30790f20789903ae669#29dcf378623ac9a047d6e30790f20789903ae669"
+source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
 dependencies = [
  "bip39",
  "bitcoin-vision-core",
@@ -4893,7 +4893,7 @@ dependencies = [
 [[package]]
 name = "penlock"
 version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=29dcf378623ac9a047d6e30790f20789903ae669#29dcf378623ac9a047d6e30790f20789903ae669"
+source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
 dependencies = [
  "bip39",
  "rand 0.9.4",
@@ -4902,7 +4902,7 @@ dependencies = [
 [[package]]
 name = "penlock-scan"
 version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=29dcf378623ac9a047d6e30790f20789903ae669#29dcf378623ac9a047d6e30790f20789903ae669"
+source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
 dependencies = [
  "bitcoin-vision-core",
  "bitcoin-vision-forms",
@@ -6612,19 +6612,6 @@ name = "supports-unicode"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b7401a30af6cb5818bb64852270bb722533397edcfc7344954a38f420819ece2"
-
-[[package]]
-name = "svg2pdf"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e50dc062439cc1a396181059c80932a6e6bd731b130e674c597c0c8874b6df22"
-dependencies = [
- "log",
- "miniz_oxide",
- "once_cell",
- "pdf-writer",
- "usvg 0.45.1",
-]
 
 [[package]]
 name = "svgtypes"
