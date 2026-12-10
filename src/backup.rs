@@ -228,7 +228,7 @@ mod tests {
     fn exported_shares_read_back_and_recover_the_phrase() {
         let PhraseCheck::Valid(words) = check_phrase(PHRASE) else { panic!() };
         let shares = split(&words).unwrap();
-        let scanner = penlock_scan::Scanner::bundled().unwrap();
+        let scanner = crate::scan::share_scanner().unwrap();
         let read = |share: &Share| {
             let png = share_png(share).unwrap();
             let result = scanner.scan(&png, penlock_scan::ScanOptions::default()).unwrap();
