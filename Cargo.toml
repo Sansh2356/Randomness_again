@@ -16,9 +16,10 @@ server = { path = ".foundation-sdk/current/lib/keyos/server" }
 slint-keyos-platform = { path = ".foundation-sdk/current/lib/keyos/slint-keyos-platform/runtime" }
 foundation-themes = { path = ".foundation-sdk/current/lib/keyos/sdk/crates/foundation-themes" }
 camera ={ path = ".foundation-sdk/current/lib/keyos/api/camera" }
-# Bitcoin Vision: Penlock share arithmetic and the share-strip scanner (0.4 MB model, embedded).
+# Bitcoin Vision: Penlock share arithmetic and the share-strip scanner. Its cells are read by Penlock's own
+# model (models/cell-student.onnx, 0.25 MB), not the crate's bundled one.
 penlock = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f" }
-penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models", "print"] }
+penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["onnx", "print"] }
 # Handwritten BIP39 phrases are read by Haller-1 (vendor/haller-1, src/haller.rs): its C core is built by build.rs.
 # Only to run the model readers below the UI's priority (scan.rs).
 xous = { path = ".foundation-sdk/current/lib/keyos/xous/xous-rs" }

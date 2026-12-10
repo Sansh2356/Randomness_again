@@ -85,8 +85,14 @@ impl Reader {
     }
 }
 
+/// The share strip reader, with Penlock's own cell model (models/README.md): 3.1 M multiply-adds a cell,
+/// against 203 M for bitcoin-vision's cell-reference.onnx, in the same ONNX contract.
+pub fn share_scanner() -> Result<Scanner, penlock_scan::ScanError> {
+    Scanner::new(penlock_scan::ModelBytes { cells: include_bytes!("../models/cell-student.onnx") })
+}
+
 fn read_shares(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
-    let scanner = match Scanner::bundled() {
+    let scanner = match share_scanner() {
         Ok(s) => s,
         Err(e) => {
             let _ = events.send(Event::Failed(e.to_string()));
