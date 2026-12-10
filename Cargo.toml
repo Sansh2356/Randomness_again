@@ -21,6 +21,8 @@ penlock = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815b
 penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models", "print"] }
 # Bitcoin Vision: handwritten BIP39 phrases (three models, 25 MB, embedded).
 bitcoin-vision-words = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models"] }
+# Only to tell tract the device has NEON (see main.rs); the version the scanners already use.
+tract-linalg = { version = "=0.23.9", default-features = false }
 # The wallet's QR codes are read in the app, with the rest of its camera screens.
 rqrr = { version = "0.10", default-features = false }
 # The font a share is drawn in when it's exported as an image.
@@ -51,6 +53,8 @@ getrandom04 = { package = "getrandom", path = "vendor/getrandom-0.4" }
 filetime = { path = "vendor/filetime-0.2" }
 # tar with KeyOS taking its wasm paths; see vendor/tar-0.4/README.vendored.
 tar = { path = "vendor/tar-0.4" }
+# inventory registering on KeyOS, so tract has its matmul kernels; see vendor/inventory-0.3/README.vendored.
+inventory = { path = "vendor/inventory-0.3" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(keyos)"] }

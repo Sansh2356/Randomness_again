@@ -1,0 +1,5 @@
+inventory 0.3.25 from crates.io, with target_os = "xous" added to the platforms that put their
+registration constructors in .init_array (one line in src/lib.rs). Pulled in by tract-linalg, which
+registers every matmul kernel through it. Without this, KeyOS builds register no kernels and every
+model fails to load with "No matmul found". KeyOS's std doesn't run .init_array itself, so
+src/main.rs runs the constructors at startup.
