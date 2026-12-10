@@ -60,10 +60,17 @@ impl Reader {
         std::thread::Builder::new()
             .name("penlock-reader".into())
             .stack_size(READER_STACK)
-            .spawn(move || match source {
-                Source::Shares => read_shares(frame_rx, event_tx),
-                Source::Phrase => read_phrases(frame_rx, event_tx),
-                Source::Qr => read_qr_codes(frame_rx, event_tx),
+            .spawn(move || {
+                // KeyOS schedules by strict priority on one core: at the UI's priority, minutes of model
+                // work would freeze the screen, the camera preview and the back button.
+                if let Err(e) = xous::set_thread_priority(xous::ThreadPriority::AppBackground0) {
+                    log::warn!("reader priority: {e:?}");
+                }
+                match source {
+                    Source::Shares => read_shares(frame_rx, event_tx),
+                    Source::Phrase => read_phrases(frame_rx, event_tx),
+                    Source::Qr => read_qr_codes(frame_rx, event_tx),
+                }
             })
             .expect("spawn reader thread");
         Self { frames, events }
