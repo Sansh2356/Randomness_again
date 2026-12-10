@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 mod backup;
+mod haller;
 mod musig;
 mod penlock_ui;
 mod scan;

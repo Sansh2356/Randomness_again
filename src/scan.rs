@@ -117,34 +117,35 @@ fn read_shares(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
 }
 
 fn read_phrases(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
-    let scanner = match bitcoin_vision_words::Scanner::bundled() {
-        Ok(s) => s,
+    let started = std::time::Instant::now();
+    let haller = match crate::haller::Haller::new() {
+        Ok(h) => h,
         Err(e) => {
-            let _ = events.send(Event::Failed(e.to_string()));
+            let _ = events.send(Event::Failed(format!("Haller-1: {e}")));
             return;
         }
     };
+    log::info!("phrase reader: Haller-1 ready in {:.1} s", started.elapsed().as_secs_f32());
     let _ = events.send(Event::Ready);
     for job in jobs {
-        let read = match job {
-            Job::Frame(frame) => scanner.scan_rgb(&frame, bitcoin_vision_words::ScanOptions::default()),
-            Job::Upload(photo, _) => scanner.scan(&photo, bitcoin_vision_words::ScanOptions::default()),
+        let started = std::time::Instant::now();
+        let photo = match job {
+            Job::Frame(frame) => Some(image::DynamicImage::ImageRgb8(frame).into_luma8()),
+            Job::Upload(photo, _) => image::load_from_memory(&photo).ok().map(|i| i.into_luma8()),
         };
-        let event = match read {
-            Ok(result) => {
-                let document = result.document();
-                let words: Vec<String> = document
-                    .ordered_observations
-                    .iter()
-                    .filter_map(|&i| document.observations[i].selected.map(str::to_string))
-                    .collect();
-                if words.is_empty() {
-                    Event::Nothing
-                } else {
-                    Event::Words { words, checksum: document.checksum_valid }
-                }
-            }
-            Err(_) => Event::Nothing,
+        let (read, stages) = photo.map(|p| haller.read(&p)).unwrap_or_default();
+        log::info!(
+            "phrase reader: {} words in {:.1} s ({stages} s): {:?}",
+            read.len(),
+            started.elapsed().as_secs_f32(),
+            read.iter().map(|w| (w.word, w.margin.round())).collect::<Vec<_>>()
+        );
+        let event = if read.is_empty() {
+            Event::Nothing
+        } else {
+            let words: Vec<String> = read.iter().map(|w| w.word.to_string()).collect();
+            let checksum = bip39::Mnemonic::parse_in_normalized(bip39::Language::English, &words.join(" ")).is_ok();
+            Event::Words { words, checksum }
         };
         if events.send(event).is_err() {
             break;
