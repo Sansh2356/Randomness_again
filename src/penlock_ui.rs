@@ -30,10 +30,13 @@ use crate::{
 
 camera::use_api!();
 
-// Preview refresh cap; the software renderer can't keep up with every camera frame.
-const PREVIEW_INTERVAL: Duration = Duration::from_millis(66);
+// Preview refresh cap. On the device, the software renderer drawing a 480x480 preview at 15 fps kept the
+// UI thread busy: camera events were dropped and the background-priority readers barely ran.
+const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
 // How long without a frame before telling the person the camera isn't working.
 const CAMERA_WATCHDOG: Duration = Duration::from_secs(5);
+// How often a scan screen checks the reader thread for results.
+const READER_POLL: Duration = Duration::from_millis(200);
 // How long "Read share N" stays up before the status goes back to searching.
 const HIT_HOLD: Duration = Duration::from_millis(1500);
 const CHIPS_PER_ROW: usize = 3;
@@ -252,8 +255,13 @@ impl Penlock {
                 if this.session.get() != session {
                     break;
                 }
+                let preview_due = !this.frozen.get() && last_preview.is_none_or(|t| t.elapsed() >= PREVIEW_INTERVAL);
+                let frame_wanted = this.reader_ready(source).get() && (source == Source::Qr || this.photo_wanted.get());
+                if !preview_due && !frame_wanted {
+                    continue; // nothing needs this frame: don't spend the UI thread converting it
+                }
                 let (rgb, preview) = scan::convert(frame.content().as_slice::<u8>());
-                if !this.frozen.get() && last_preview.is_none_or(|t| t.elapsed() >= PREVIEW_INTERVAL) {
+                if preview_due {
                     last_preview = Some(Instant::now());
                     this.with_state(|s| {
                         s.set_camera_live(true);
@@ -269,12 +277,23 @@ impl Penlock {
                         this.photo_wanted.set(false);
                     }
                 }
-                while let Ok(event) = reader.events.try_recv() {
+            }
+        })
+        .detach();
+
+        // The reader's results are polled on their own, not per camera frame: with no frames (a camera
+        // that won't start, or a UI too busy to take them) the screen would never hear the reader is
+        // ready, and uploads would stay disabled.
+        let this = self.clone();
+        slint_keyos_platform::spawn_local(async move {
+            while this.session.get() == session {
+                while let Ok(event) = this.reader(source).events.try_recv() {
                     this.handle(event);
                     if this.session.get() != session {
                         return;
                     }
                 }
+                slint_keyos_platform::sleep(READER_POLL).await;
             }
         })
         .detach();

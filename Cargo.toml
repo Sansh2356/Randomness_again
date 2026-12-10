@@ -21,6 +21,8 @@ penlock = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815b
 penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models", "print"] }
 # Bitcoin Vision: handwritten BIP39 phrases (three models, 25 MB, embedded).
 bitcoin-vision-words = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models"] }
+# Only to run the model readers below the UI's priority (scan.rs).
+xous = { path = ".foundation-sdk/current/lib/keyos/xous/xous-rs" }
 # Only to tell tract the device has NEON (see main.rs); the version the scanners already use.
 tract-linalg = { version = "=0.23.9", default-features = false }
 # The wallet's QR codes are read in the app, with the rest of its camera screens.
