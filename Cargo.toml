@@ -19,8 +19,7 @@ camera ={ path = ".foundation-sdk/current/lib/keyos/api/camera" }
 # Bitcoin Vision: Penlock share arithmetic and the share-strip scanner (0.4 MB model, embedded).
 penlock = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f" }
 penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models", "print"] }
-# Bitcoin Vision: handwritten BIP39 phrases (three models, 25 MB, embedded).
-bitcoin-vision-words = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f", default-features = false, features = ["bundled-models"] }
+# Handwritten BIP39 phrases are read by Haller-1 (vendor/haller-1, src/haller.rs): its C core is built by build.rs.
 # Only to run the model readers below the UI's priority (scan.rs).
 xous = { path = ".foundation-sdk/current/lib/keyos/xous/xous-rs" }
 # Only to tell tract the device has NEON (see main.rs); the version the scanners already use.
@@ -41,9 +40,15 @@ musig2 = { version = "0.4", default-features = false, features = ["k256"] }
 
 [dev-dependencies]
 qrcode = { version = "0.14", default-features = false }
+# Only to read Haller's reference vectors (vendor/haller-1/*-vectors.json); all already in Cargo.lock.
+serde_json = "1"
+base64 = "0.22"
+flate2 = "1"
+sha2 = "0.10"
 
 [build-dependencies]
 slint-keyos-platform-build = { path = ".foundation-sdk/current/lib/keyos/slint-keyos-platform/build" }
+cc = "1"
 
 # Randomness is pre-wired: add `getrandom = "0.2"` (or `rand = "0.8"`) and calls
 # route to the TRNG on device. Stay on the getrandom 0.2 line; 0.3+ is uncovered.

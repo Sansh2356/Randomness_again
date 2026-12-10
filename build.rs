@@ -19,6 +19,24 @@ fn main() {
     println!("cargo:rustc-env=FOUNDATION_THEMES_RUST_DIR={themes_rust_dir}");
     println!("cargo:rerun-if-env-changed=FOUNDATION_THEMES_RUST_DIR");
 
+    // Haller-1's C core (vendor/haller-1). On the device, the SDK shell's arm-none-eabi-gcc builds it for the
+    // app's ABI (ARMv7-A, NEON, hard float, position independent); its libm calls resolve to compiler-builtins.
+    // Not -mno-unaligned-access: with it, the 4-byte memcpy reading each int16 pair became a library call per
+    // multiply-add, ~40x slower on the device. The pairs are 4-byte aligned anyway (even channel counts;
+    // src/haller.rs checks the weights).
+    let mut c = cc::Build::new();
+    c.file("vendor/haller-1/handwriting.c").std("c99").opt_level(3).flag("-funroll-loops").flag("-ffp-contract=off");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("xous") {
+        // no_default_flags also drops cc's -O and -fPIC, so they're listed here: without them the C core
+        // was built at -O0 and ran several times slower on the device.
+        c.compiler("arm-none-eabi-gcc").archiver("arm-none-eabi-ar").no_default_flags(true);
+        for f in ["-O3", "-fPIC", "-march=armv7-a", "-mfpu=neon", "-mfloat-abi=hard", "-ffunction-sections", "-fdata-sections"] {
+            c.flag(f);
+        }
+    }
+    c.compile("handwriting");
+    println!("cargo:rerun-if-changed=vendor/haller-1/handwriting.c");
+
     compile_options(CompileOptions {
         module_path: "ui/app.slint",
         include_slint: true,

@@ -1,0 +1,16 @@
+Haller-1: handwritten BIP39 word reader (MIT), used by the Haller phrase reader (src/haller.rs).
+
+From https://github.com/haller-project:
+- handwriting.c, handwriting.h, haller-1-*.npz, haller-1-*-vectors.json:
+  seedsigner-haller, branch handwritten-seed, commit ee63ab365642a516037aab06e1e0c45636bca5f6
+  (src/seedsigner/helpers/handwriting/native/ and src/seedsigner/resources/handwriting/). Unmodified.
+  License: LICENSE-seedsigner.md (the fork's MIT license).
+- LICENSE, NOTICE.md: haller (training pipeline, tag haller-1), commit 8ae7296a4d33703ec661848ad927079e3fbe9eaf.
+  NOTICE.md accompanies the weights (training data licenses).
+
+SHA-256, as published in the Haller-1 model card:
+  haller-1-capitals.npz  2e9275f1acd0d347437e856160430e96a283ec484a48ab96a2ea1ca91531fe14
+  haller-1-detector.npz  b33f6d02f1af87a4aff1cecc73368cc2230c2fa68d0eda977a112df437d501cc
+
+The *-vectors.json files are Haller's reference outputs; `cargo test --bin my-app haller` checks the C core
+reproduces them bit for bit.

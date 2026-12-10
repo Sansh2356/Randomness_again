@@ -578,23 +578,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bitcoin-vision-words"
-version = "0.1.0"
-source = "git+https://github.com/penlock-io/bitcoin-vision?rev=167815bab2c0256d9f22ce356daa297f3cc6f79f#167815bab2c0256d9f22ce356daa297f3cc6f79f"
-dependencies = [
- "bip39",
- "bitcoin-vision-core",
- "bitcoin-vision-forms",
- "bitcoin_hashes 0.14.101",
- "image",
- "imageproc",
- "rand 0.9.4",
- "serde",
- "serde_json",
- "tract-onnx",
-]
-
-[[package]]
 name = "bitcoin_hashes"
 version = "0.14.101"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4089,11 +4072,13 @@ dependencies = [
 name = "my-app"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bip39",
  "bitcoin",
  "bitcoin-vision-forms",
- "bitcoin-vision-words",
  "camera",
+ "cc",
+ "flate2",
  "foundation-themes",
  "getrandom 0.2.10",
  "image",
@@ -4104,7 +4089,9 @@ dependencies = [
  "qrcode 0.14.1",
  "rand_core 0.9.5",
  "rqrr",
+ "serde_json",
  "server",
+ "sha2",
  "slint-keyos-platform",
  "slint-keyos-platform-build",
  "tract-linalg",
