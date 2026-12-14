@@ -354,7 +354,7 @@ export component EnterPhrase inherits Screen {
             font-family: Prime.text-font;
             font-size: 18px;
             changed(text) => {
-                // The open keyboard covers the button, so Done has to close it.
+                // The open keyboard covers the buttons, so Done or a complete phrase closes it.
                 if Callbacks.phrase-edited(text) {
                     self.clear-focus();
                 }
@@ -989,19 +989,14 @@ export component ScanShares inherits Rectangle {
     background: Prime.surface;
     property <int> read-count: (PenlockState.have[0] ? 1 : 0) + (PenlockState.have[1] ? 1 : 0) + (PenlockState.have[2] ? 1 : 0);
     property <bool> phrase: PenlockState.scan-phrase;
-    property <bool> qr: PenlockState.scan-qr;
     property <bool> scanned-one: root.read-count > 0;
 
     ScreenHeader {
         y: Prime.status-bar;
         width: parent.width;
-        title: root.qr ? PenlockState.scan-title : root.phrase ? "Read a written phrase" : "Restore from shares";
+        title: root.phrase ? "Read a written phrase" : "Restore from shares";
         back => {
-            if root.qr {
-                Callbacks.scan-qr-cancel();
-            } else {
-                Callbacks.penlock-close();
-            }
+            Callbacks.penlock-close();
         }
     }
 
@@ -1023,10 +1018,10 @@ export component ScanShares inherits Rectangle {
 
         // A share strip is tall and narrow: frame it that way. A phrase fills the page.
         FrameCorners {
-            x: root.phrase ? 24px : root.qr ? 66px : 106px;
-            y: root.phrase || root.qr ? 32px : 40px;
+            x: root.phrase ? 24px : 106px;
+            y: root.phrase ? 32px : 40px;
             width: parent.width - 2 * self.x;
-            height: parent.height - self.y - (root.phrase || root.qr ? 64px : 60px);
+            height: parent.height - self.y - (root.phrase ? 64px : 60px);
             tint: PenlockState.scan-hit ? Prime.success : Prime.ink;
         }
 
@@ -1085,12 +1080,7 @@ export component ScanShares inherits Rectangle {
         height: parent.height - self.y - 32px;
         spacing: 12px;
 
-        if root.qr: Note {
-            icon: Icons.frame;
-            text: "Hold the code steady and fill the frame.";
-        }
-
-        if !root.qr: HorizontalLayout {
+        HorizontalLayout {
             Eyebrow {
                 horizontal-stretch: 1;
                 text: root.phrase ? "WORDS READ" : "SHARES READ";
@@ -1102,7 +1092,7 @@ export component ScanShares inherits Rectangle {
             }
         }
 
-        if !root.phrase && !root.qr: HorizontalLayout {
+        if !root.phrase: HorizontalLayout {
             spacing: 16px;
 
             for i in 3: ShareTile {
@@ -1121,7 +1111,7 @@ export component ScanShares inherits Rectangle {
             color: PenlockState.scan-failed ? Prime.danger : Prime.ink-muted;
         }
 
-        if !root.phrase && !root.qr && PenlockState.scan-error == "" && !(root.scanned-one && PenlockState.scan-for-wallet): Label {
+        if !root.phrase && PenlockState.scan-error == "" && !(root.scanned-one && PenlockState.scan-for-wallet): Label {
             text: root.scanned-one ? "Now add any other strip: tap a share, or take a photo." : "Tap a share to upload a strip, or take a photo. Any two work, in any order.";
         }
 
@@ -1147,7 +1137,7 @@ export component ScanShares inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        if !root.qr && !PenlockState.draft-ready: HorizontalLayout {
+        if !PenlockState.draft-ready: HorizontalLayout {
             spacing: 12px;
 
             Action {
@@ -1176,7 +1166,7 @@ export component ScanShares inherits Rectangle {
             }
         }
 
-        if !root.phrase && !root.qr && PenlockState.scan-for-wallet && PenlockState.can-sign-share: Action {
+        if !root.phrase && PenlockState.scan-for-wallet && PenlockState.can-sign-share: Action {
             height: 48px;
             kind: ActionKind.secondary;
             text: "Sign with share \{PenlockState.read-share}";

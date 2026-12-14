@@ -25,8 +25,6 @@ penlock-scan = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "16
 xous = { path = ".foundation-sdk/current/lib/keyos/xous/xous-rs" }
 # Only to tell tract the device has NEON (see main.rs); the version the scanners already use.
 tract-linalg = { version = "=0.23.9", default-features = false }
-# The wallet's QR codes are read in the app, with the rest of its camera screens.
-rqrr = { version = "0.10", default-features = false }
 # The font a share is drawn in when it's exported as an image.
 bitcoin-vision-forms = { git = "https://github.com/penlock-io/bitcoin-vision", rev = "167815bab2c0256d9f22ce356daa297f3cc6f79f" }
 # penlock wants a rand 0.9 RNG; it is fed from getrandom 0.2, which the SDK routes to the TRNG.
@@ -40,7 +38,6 @@ bitcoin = { version = "0.32", features = ["base64"] }
 musig2 = { version = "0.4", default-features = false, features = ["k256"] }
 
 [dev-dependencies]
-qrcode = { version = "0.14", default-features = false }
 # Only to read Haller's reference vectors (vendor/haller-1/*-vectors.json); all already in Cargo.lock.
 serde_json = "1"
 base64 = "0.22"

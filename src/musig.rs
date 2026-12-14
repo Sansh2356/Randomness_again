@@ -403,13 +403,29 @@ impl Signer {
     }
 }
 
-/// A PSBT from a QR code or typed text: base64, or raw bytes as in a UR crypto-psbt.
+/// A PSBT from a QR code or typed text: base64, raw bytes, or a UR crypto-psbt's payload, which is the
+/// raw bytes in a CBOR byte string.
 pub fn parse_psbt(data: &[u8]) -> Result<Psbt, String> {
-    if let Ok(psbt) = Psbt::deserialize(data) {
-        return Ok(psbt);
+    for bytes in [Some(data), cbor_bytes(data)].into_iter().flatten() {
+        if let Ok(psbt) = Psbt::deserialize(bytes) {
+            return Ok(psbt);
+        }
     }
     let text = std::str::from_utf8(data).map_err(|_| NOT_A_PSBT.to_string())?;
     Psbt::from_str(text.trim()).map_err(|_| NOT_A_PSBT.to_string())
+}
+
+/// The contents of a CBOR byte string that is the whole of `data`.
+fn cbor_bytes(data: &[u8]) -> Option<&[u8]> {
+    let (&head, rest) = data.split_first()?;
+    let (len, rest) = match head {
+        0x40..=0x57 => ((head - 0x40) as usize, rest),
+        0x58 => (*rest.first()? as usize, rest.get(1..)?),
+        0x59 => (u16::from_be_bytes(rest.get(..2)?.try_into().ok()?) as usize, rest.get(2..)?),
+        0x5a => (u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize, rest.get(4..)?),
+        _ => return None,
+    };
+    (rest.len() == len).then_some(rest)
 }
 
 #[cfg(test)]
@@ -621,6 +637,22 @@ mod tests {
         let mut signet = Signer::from_phrase(ALICE, NET).unwrap();
         let main_key = Signer::from_phrase(BOB, Network::Bitcoin).unwrap().xpub();
         assert!(signet.add_cosigner(&main_key).is_err());
+    }
+
+    #[test]
+    fn psbts_parse_in_every_form_a_scanner_hands_over() {
+        // BIP 174's first valid PSBT.
+        let b64 = "cHNidP8BAHUCAAAAASaBcTce3/KF6Tet7qSze3gADAVmy7OtZGQXE8pCFxv2AAAAAAD+////AtPf9QUAAAAAGXapFNDFmQPFusKGh2DpD9UhpGZap2UgiKwA4fUFAAAAABepFDVF5uM7gyxHBQ8k0+65PJwDlIvHh7MuEwAAAQD9pQEBAAAAAAECiaPHHqtNIOA3G7ukzGmPopXJRjr6Ljl/hTPMti+VZ+UBAAAAFxYAFL4Y0VKpsBIDna89p95PUzSe7LmF/////4b4qkOnHf8USIk6UwpyN+9rRgi7st0tAXHmOuxqSJC0AQAAABcWABT+Pp7xp0XpdNkCxDVZQ6vLNL1TU/////8CAMLrCwAAAAAZdqkUhc/xCX/Z4Ai7NK9wnGIZeziXikiIrHL++E4sAAAAF6kUM5cluiHv1irHU6m80GfWx6ajnQWHAkcwRAIgJxK+IuAnDzlPVoMR3HyppolwuAJf3TskAinwf4pfOiQCIAGLONfc0xTnNMkna9b7QPZzMlvEuqFEyADS8vAtsnZcASED0uFWdJQbrUqZY3LLh+GFbTZSYG2YVi/jnF6efkE/IQUCSDBFAiEA0SuFLYXc2WHS9fSrZgZU327tzHlMDDPOXMMJ/7X85Y0CIGczio4OFyXBl/saiK9Z9R5E5CVbIBZ8hoQDHAXR8lkqASECI7cr7vCWXRC+B3jv7NYfysb3mk6haTkzgHNEZPhPKrMAAAAAAAAA";
+        let psbt = parse_psbt(b64.as_bytes()).unwrap();
+        let raw = psbt.serialize();
+        assert_eq!(parse_psbt(&raw).unwrap(), psbt);
+        // A UR crypto-psbt payload: the raw bytes as a CBOR byte string (0x59, two length bytes).
+        let mut cbor = vec![0x59, (raw.len() >> 8) as u8, raw.len() as u8];
+        cbor.extend_from_slice(&raw);
+        assert_eq!(parse_psbt(&cbor).unwrap(), psbt);
+        cbor.pop();
+        assert!(parse_psbt(&cbor).is_err(), "a truncated byte string");
+        assert!(parse_psbt(b"bc1qxyz").is_err());
     }
 
     #[test]
