@@ -10,12 +10,14 @@ use std::rc::Rc;
 use bitcoin::psbt::Psbt;
 use bitcoin::Network;
 use penlock::Share;
+use slint_keyos_platform::gui_server_api::navigation::qrscanner::{ScanQrOptions, ScanQrResult};
+use slint_keyos_platform::navigation;
 use slint_keyos_platform::slint::{self, Color, ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::musig::{self, Review, Signer, Step};
 use crate::single::SeedSigner;
 use crate::{
-    AddressChunk, AddressRow, AppState, AppWindow, Callbacks, PenlockScreen, PenlockState, QrKind, SendRow,
+    gui_permissions, AddressChunk, AddressRow, AppState, AppWindow, Callbacks, PenlockScreen, PenlockState, QrKind, SendRow,
     ToastVariant, WalletState,
 };
 
@@ -194,7 +196,7 @@ impl Wallet {
         }
     }
 
-    fn ask(&self, wanted: Wanted) {
+    fn ask(self: &Rc<Self>, wanted: Wanted) {
         self.wanted.set(wanted);
         if cfg!(keyos) {
             self.scan();
@@ -214,12 +216,27 @@ impl Wallet {
         }
     }
 
-    fn scan(&self) {
+    /// KeyOS's own QR scanner. It reads codes far denser than this app could from its camera frames
+    /// (a PSBT of a few inputs), and animated UR codes, with a live preview.
+    fn scan(self: &Rc<Self>) {
         let title = match self.wanted.get() {
             Wanted::Cosigner => "Add a cosigner",
             Wanted::Psbt | Wanted::Share | Wanted::SeedPsbt => "Sign a transaction",
         };
-        self.ui().global::<Callbacks>().invoke_scan_qr(title.into());
+        let options = ScanQrOptions { header_title: title.into(), ..ScanQrOptions::default() };
+        let this = self.clone();
+        slint_keyos_platform::spawn_local(async move {
+            match navigation::async_open_qr_scanner::<gui_permissions::GuiPermissions>(options).await {
+                Ok(Some(ScanQrResult::Qr { data, .. } | ScanQrResult::Ur2 { data, .. })) => this.received(&data),
+                // Closed with its back arrow.
+                Ok(_) => this.leave(),
+                Err(e) => {
+                    log::warn!("QR scanner: {e:?}");
+                    this.toast("The QR scanner didn't open. Try again.", ToastVariant::Error);
+                }
+            }
+        })
+        .detach();
     }
 
     fn received(&self, data: &[u8]) {
@@ -308,7 +325,7 @@ impl Wallet {
     }
 
     /// Sign with a phrase directly, for a PSBT from any wallet that holds the same seed.
-    fn open_seed(&self, phrase: &str) {
+    fn open_seed(self: &Rc<Self>, phrase: &str) {
         match SeedSigner::from_phrase(phrase, self.network()) {
             Ok(seed) => {
                 *self.seed.borrow_mut() = Some(seed);
@@ -455,10 +472,6 @@ pub fn init(ui: &AppWindow) {
     cb.on_wallet_scan({
         let w = wallet.clone();
         move || w.scan()
-    });
-    cb.on_qr_scanned({
-        let w = wallet.clone();
-        move |text| w.received(text.as_bytes())
     });
     cb.on_wallet_submit({
         let w = wallet.clone();

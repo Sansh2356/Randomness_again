@@ -37,8 +37,6 @@ const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
 const CAMERA_WATCHDOG: Duration = Duration::from_secs(5);
 // How often a scan screen checks the reader thread for results.
 const READER_POLL: Duration = Duration::from_millis(200);
-// How long "Read share N" stays up before the status goes back to searching.
-const HIT_HOLD: Duration = Duration::from_millis(1500);
 const CHIPS_PER_ROW: usize = 3;
 // Far past any phone photo: the image reader's own limit is 64 MiB, and a Passport has less room.
 const MAX_UPLOAD_BYTES: u64 = 32 * 1024 * 1024;
@@ -52,10 +50,8 @@ struct Penlock {
     cx: AppContext,
     share_reader: OnceCell<Reader>,
     phrase_reader: OnceCell<Reader>,
-    qr_reader: OnceCell<Reader>,
     share_ready: Cell<bool>,
     phrase_ready: Cell<bool>,
-    qr_ready: Cell<bool>,
     source: Cell<Source>,
     // A photo was asked for: the next camera frame goes to the phrase reader.
     photo_wanted: Cell<bool>,
@@ -67,7 +63,6 @@ struct Penlock {
     scanned: RefCell<BTreeMap<u8, (ShareIndex, Cells, usize)>>,
     // Bumped whenever a scan screen opens or closes, so a stale frame loop knows to stop.
     session: Cell<u32>,
-    last_hit: Cell<Option<Instant>>,
 }
 
 fn strings(items: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
@@ -83,7 +78,6 @@ impl Penlock {
         match source {
             Source::Shares => &self.share_ready,
             Source::Phrase => &self.phrase_ready,
-            Source::Qr => &self.qr_ready,
         }
     }
 
@@ -91,7 +85,6 @@ impl Penlock {
         let cell = match source {
             Source::Shares => &self.share_reader,
             Source::Phrase => &self.phrase_reader,
-            Source::Qr => &self.qr_reader,
         };
         cell.get_or_init(|| Reader::start(source))
     }
@@ -100,7 +93,6 @@ impl Penlock {
         match self.source.get() {
             Source::Shares => "Frame a strip, then take a photo",
             Source::Phrase => "Frame your words, then take a photo",
-            Source::Qr => "Looking for a QR code",
         }
     }
 
@@ -115,7 +107,6 @@ impl Penlock {
         let _ = self.cx.gui.hide_camera();
         self.scanned.borrow_mut().clear();
         self.draft.borrow_mut().clear();
-        self.last_hit.set(None);
         self.photo_wanted.set(false);
         self.frozen.set(false);
         self.with_state(|s| {
@@ -146,7 +137,9 @@ impl Penlock {
         });
     }
 
-    fn phrase_edited(&self, text: &str) {
+    /// True when the keyboard should close: its Done key, or a complete phrase, since the open keyboard
+    /// covers the buttons that use it.
+    fn phrase_edited(&self, text: &str) -> bool {
         let check = backup::check_phrase(text);
         let status = match check {
             PhraseCheck::Valid(_) => PhraseStatus::Valid,
@@ -171,6 +164,7 @@ impl Penlock {
             s.set_phrase_count(typed.len() as i32);
             s.set_chip_rows(ModelRc::new(VecModel::from(rows)));
         });
+        text.ends_with('\n') || status == PhraseStatus::Valid
     }
 
     fn split(&self, text: &str) {
@@ -207,7 +201,6 @@ impl Penlock {
         let status = if ready { self.searching() } else { "Preparing the reader…" };
         self.with_state(|s| {
             s.set_scan_phrase(source == Source::Phrase);
-            s.set_scan_qr(source == Source::Qr);
             s.set_scan_for_wallet(false);
             s.set_reader_ready(ready);
             s.set_scan_status(status.into());
@@ -256,7 +249,7 @@ impl Penlock {
                     break;
                 }
                 let preview_due = !this.frozen.get() && last_preview.is_none_or(|t| t.elapsed() >= PREVIEW_INTERVAL);
-                let frame_wanted = this.reader_ready(source).get() && (source == Source::Qr || this.photo_wanted.get());
+                let frame_wanted = this.reader_ready(source).get() && this.photo_wanted.get();
                 if !preview_due && !frame_wanted {
                     continue; // nothing needs this frame: don't spend the UI thread converting it
                 }
@@ -270,10 +263,8 @@ impl Penlock {
                 }
                 let reader = this.reader(source);
                 if this.reader_ready(source).get() {
-                    // Paper is read from one steady photo, QR codes frame by frame.
-                    if source == Source::Qr {
-                        reader.offer(rgb);
-                    } else if this.photo_wanted.get() && reader.offer(rgb) {
+                    // Paper is read from one steady photo.
+                    if this.photo_wanted.get() && reader.offer(rgb) {
                         this.photo_wanted.set(false);
                         this.pause_camera();
                     }
@@ -318,7 +309,7 @@ impl Penlock {
                     s.set_scan_failed(true);
                 });
             }
-            Event::Nothing if self.source.get() != Source::Qr => {
+            Event::Nothing => {
                 self.frozen.set(false);
                 self.resume_camera();
                 let missing = if self.source.get() == Source::Phrase { "words" } else { "strip" };
@@ -330,23 +321,10 @@ impl Penlock {
                     s.set_scan_failed(true);
                 });
             }
-            Event::Nothing => {
-                if self.last_hit.get().is_none_or(|t| t.elapsed() >= HIT_HOLD) {
-                    self.with_state(|s| {
-                        s.set_scan_hit(false);
-                        s.set_scan_status(self.searching().into());
-                    });
-                }
-            }
             Event::Read { index, cells, unread } => self.read(index, cells, unread),
-            Event::Qr(text) => {
-                self.open(PenlockScreen::Wallet);
-                self.ui().global::<Callbacks>().invoke_qr_scanned(text.into());
-            }
             Event::Words { words, checksum } => {
                 let count = words.len();
                 *self.draft.borrow_mut() = words;
-                self.last_hit.set(Some(Instant::now()));
                 self.with_state(|s| {
                     s.set_photo_reading(false);
                     s.set_draft_ready(true);
@@ -549,7 +527,6 @@ impl Penlock {
         if better {
             self.scanned.borrow_mut().insert(n, (index, cells, unread));
         }
-        self.last_hit.set(Some(Instant::now()));
         let have: Vec<bool> = (1..=3).map(|i| self.scanned.borrow().contains_key(&i)).collect();
         self.frozen.set(false);
         // For the next strip; a completed restore below hides it again.
@@ -620,17 +597,14 @@ pub fn init(cx: &AppContext, ui: &AppWindow) {
         cx: cx.clone(),
         share_reader: OnceCell::new(),
         phrase_reader: OnceCell::new(),
-        qr_reader: OnceCell::new(),
         share_ready: Cell::new(false),
         phrase_ready: Cell::new(false),
-        qr_ready: Cell::new(false),
         source: Cell::new(Source::Shares),
         photo_wanted: Cell::new(false),
         frozen: Cell::new(false),
         draft: RefCell::default(),
         scanned: RefCell::default(),
         session: Cell::new(0),
-        last_hit: Cell::new(None),
     });
     penlock.wipe();
 
@@ -646,20 +620,6 @@ pub fn init(cx: &AppContext, ui: &AppWindow) {
     cb.on_penlock_read_phrase({
         let p = penlock.clone();
         move || p.start_scan(Source::Phrase)
-    });
-    cb.on_scan_qr({
-        let p = penlock.clone();
-        move |title| {
-            p.with_state(|s| s.set_scan_title(title));
-            p.start_scan(Source::Qr);
-        }
-    });
-    cb.on_scan_qr_cancel({
-        let p = penlock.clone();
-        move || {
-            p.open(PenlockScreen::Wallet);
-            p.ui().global::<Callbacks>().invoke_wallet_back();
-        }
     });
     cb.on_wallet_scan_share({
         let p = penlock.clone();
@@ -702,10 +662,7 @@ pub fn init(cx: &AppContext, ui: &AppWindow) {
     });
     cb.on_phrase_edited({
         let p = penlock.clone();
-        move |text| {
-            p.phrase_edited(&text);
-            text.ends_with('\n')
-        }
+        move |text| p.phrase_edited(&text)
     });
     cb.on_split_phrase({
         let p = penlock.clone();

@@ -69,9 +69,6 @@ export global PenlockState {
     in property <[bool]> have: [false, false, false];
     // The scan screen is reading a written phrase rather than share strips.
     in property <bool> scan-phrase;
-    // The scan screen is reading a QR code for the wallet, under this title.
-    in property <bool> scan-qr;
-    in property <string> scan-title;
     in property <bool> draft-ready;
     // A photo of a strip or a written phrase is being read.
     in property <bool> photo-reading;
@@ -143,13 +140,10 @@ export global Callbacks {
     callback review-draft();
     // Leave the current Penlock screen, wiping whatever phrase or shares it held.
     callback penlock-close();
-    // Returns true when the edit was the keyboard's Done key, which arrives as a newline.
+    // Returns true when the keyboard should close: its Done key (a newline) or a complete phrase.
     callback phrase-edited(string) -> bool;
     callback split-phrase(string);
 
-    callback scan-qr(string);
-    callback scan-qr-cancel();
-    callback qr-scanned(string);
     callback sign-with-scanned();
     callback open-wallet(string);
     callback open-share(string);

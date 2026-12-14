@@ -24,7 +24,6 @@ const READER_STACK: usize = 8 << 20;
 pub enum Source {
     Shares,
     Phrase,
-    Qr,
 }
 
 pub enum Event {
@@ -34,8 +33,6 @@ pub enum Event {
     Read { index: ShareIndex, cells: Vec<[Distribution; WORD_LEN]>, unread: usize },
     /// A written phrase, in reading order. A passing checksum doesn't prove it was read correctly.
     Words { words: Vec<String>, checksum: bool },
-    /// A QR code's text.
-    Qr(String),
     /// The frame had nothing readable.
     Nothing,
 }
@@ -73,7 +70,6 @@ impl Reader {
                 match source {
                     Source::Shares => read_shares(frame_rx, event_tx),
                     Source::Phrase => read_phrases(frame_rx, event_tx),
-                    Source::Qr => read_qr_codes(frame_rx, event_tx),
                 }
             })
             .expect("spawn reader thread");
@@ -208,25 +204,6 @@ fn read_phrases(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
     }
 }
 
-fn read_qr_codes(jobs: mpsc::Receiver<Job>, events: mpsc::Sender<Event>) {
-    let _ = events.send(Event::Ready);
-    for job in jobs {
-        let Job::Frame(frame) = job else { continue };
-        let event = decode_qr(&frame).map_or(Event::Nothing, Event::Qr);
-        if events.send(event).is_err() {
-            break;
-        }
-    }
-}
-
-fn decode_qr(frame: &RgbImage) -> Option<String> {
-    let mut image = rqrr::PreparedImage::prepare_from_greyscale(frame.width() as usize, frame.height() as usize, |x, y| {
-        let [r, g, b] = frame.get_pixel(x as u32, y as u32).0;
-        ((r as u16 + g as u16 + b as u16) / 3) as u8
-    });
-    image.detect_grids().iter().find_map(|grid| grid.decode().ok().map(|(_, text)| text))
-}
-
 /// Convert the visible part of a camera frame into the model's input and a preview buffer.
 pub fn convert(content: &[u8]) -> (RgbImage, SharedPixelBuffer<Rgb8Pixel>) {
     let mut rgb = Vec::with_capacity((SIZE * SIZE * 3) as usize);
@@ -248,36 +225,8 @@ pub fn convert(content: &[u8]) -> (RgbImage, SharedPixelBuffer<Rgb8Pixel>) {
 
 #[cfg(test)]
 mod tests {
-    use image::Rgb;
-
     use super::*;
-
-    fn frame_of(text: &str) -> RgbImage {
-        let code = qrcode::QrCode::new(text.as_bytes()).unwrap();
-        let modules = code.width() as u32;
-        let colors = code.to_colors();
-        let scale = SIZE / (modules + 8);
-        let margin = (SIZE - modules * scale) / 2;
-        RgbImage::from_fn(SIZE, SIZE, |x, y| {
-            let inside = |v: u32| v >= margin && v < margin + modules * scale;
-            let dark = inside(x) && inside(y) && {
-                let (column, row) = ((x - margin) / scale, (y - margin) / scale);
-                colors[(row * modules + column) as usize] == qrcode::Color::Dark
-            };
-            if dark { Rgb([0, 0, 0]) } else { Rgb([255, 255, 255]) }
-        })
-    }
 
     #[test]
     fn bench_runs() { println!("host bench: {}", bench()); }
-
-    #[test]
-    fn reads_qr_codes_at_camera_size() {
-        // A short key, and a PSBT as long as the signing rounds produce.
-        for length in [120, 900] {
-            let text = "cHNidP8B".repeat(length / 8);
-            assert_eq!(decode_qr(&frame_of(&text)).as_deref(), Some(text.as_str()));
-        }
-        assert_eq!(decode_qr(&RgbImage::new(SIZE, SIZE)), None);
-    }
 }
